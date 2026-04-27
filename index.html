@@ -1,0 +1,508 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>MetricSurge — Live System Dashboard</title>
+    <style>
+        :root {
+            --bg: #0a0a0f;
+            --card: #13131f;
+            --text: #e8e8f0;
+            --muted: #787892;
+            --accent: #6366f1;
+            --accent-2: #22d3ee;
+            --success: #22c55e;
+            --warning: #f59e0b;
+            --danger: #ef4444;
+            --gradient: linear-gradient(135deg, #6366f1, #22d3ee);
+        }
+
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+            background: var(--bg);
+            color: var(--text);
+            min-height: 100vh;
+            padding: 2rem;
+            line-height: 1.6;
+        }
+
+        .container {
+            max-width: 1200px;
+            margin: 0 auto;
+        }
+
+        header {
+            text-align: center;
+            margin-bottom: 3rem;
+        }
+
+        h1 {
+            font-size: 2.5rem;
+            font-weight: 800;
+            background: var(--gradient);
+            -webkit-background-clip: text;
+            -webkit-text-fill-color: transparent;
+            background-clip: text;
+            margin-bottom: 0.5rem;
+        }
+
+        .subtitle {
+            color: var(--muted);
+            font-size: 1rem;
+        }
+
+        .grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(300px, 1fr));
+            gap: 1.5rem;
+            margin-bottom: 2rem;
+        }
+
+        .card {
+            background: var(--card);
+            border-radius: 16px;
+            padding: 1.5rem;
+            border: 1px solid #222236;
+            transition: transform 0.2s, border-color 0.2s;
+        }
+
+        .card:hover {
+            border-color: var(--accent);
+            transform: translateY(-2px);
+        }
+
+        .card-header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            margin-bottom: 1rem;
+        }
+
+        .card-title {
+            font-size: 0.875rem;
+            color: var(--muted);
+            text-transform: uppercase;
+            letter-spacing: 0.05em;
+        }
+
+        .status-dot {
+            width: 8px;
+            height: 8px;
+            border-radius: 50%;
+            background: var(--success);
+            box-shadow: 0 0 10px var(--success);
+            animation: pulse 2s infinite;
+        }
+
+        @keyframes pulse {
+            0%, 100% { opacity: 1; }
+            50% { opacity: 0.5; }
+        }
+
+        .metric-value {
+            font-size: 2.5rem;
+            font-weight: 700;
+            margin-bottom: 0.25rem;
+        }
+
+        .metric-unit {
+            font-size: 0.875rem;
+            color: var(--muted);
+        }
+
+        .chart-container {
+            height: 140px;
+            position: relative;
+            margin-top: 1rem;
+        }
+
+        canvas {
+            width: 100%;
+            height: 100%;
+        }
+
+        .full-width {
+            grid-column: 1 / -1;
+        }
+
+        .progress-bar {
+            height: 6px;
+            background: #222236;
+            border-radius: 3px;
+            overflow: hidden;
+            margin-top: 0.75rem;
+        }
+
+        .progress-fill {
+            height: 100%;
+            background: var(--gradient);
+            border-radius: 3px;
+            transition: width 0.5s ease;
+        }
+
+        footer {
+            text-align: center;
+            color: var(--muted);
+            font-size: 0.875rem;
+            margin-top: 3rem;
+        }
+
+        @media (max-width: 600px) {
+            body { padding: 1rem; }
+            h1 { font-size: 1.75rem; }
+            .metric-value { font-size: 2rem; }
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <header>
+            <h1>MetricSurge</h1>
+            <p class="subtitle">Real-time system monitoring dashboard • Auto-refreshes every 3 seconds</p>
+        </header>
+
+        <div class="grid">
+            <!-- CPU -->
+            <div class="card">
+                <div class="card-header">
+                    <span class="card-title">CPU Usage</span>
+                    <div class="status-dot"></div>
+                </div>
+                <div class="metric-value" id="cpu-value">0%</div>
+                <div class="metric-unit">cores: <span id="cpu-cores">-</span></div>
+                <div class="progress-bar">
+                    <div class="progress-fill" id="cpu-bar" style="width: 0%"></div>
+                </div>
+                <div class="chart-container">
+                    <canvas id="cpu-chart"></canvas>
+                </div>
+            </div>
+
+            <!-- Memory -->
+            <div class="card">
+                <div class="card-header">
+                    <span class="card-title">Memory</span>
+                    <div class="status-dot"></div>
+                </div>
+                <div class="metric-value" id="mem-value">0 GB</div>
+                <div class="metric-unit"><span id="mem-used">0</span> / <span id="mem-total">0</span> GB (used)</div>
+                <div class="progress-bar">
+                    <div class="progress-fill" id="mem-bar" style="width: 0%"></div>
+                </div>
+                <div class="chart-container">
+                    <canvas id="mem-chart"></canvas>
+                </div>
+            </div>
+
+            <!-- Disk -->
+            <div class="card">
+                <div class="card-header">
+                    <span class="card-title">Disk Usage</span>
+                    <div class="status-dot"></div>
+                </div>
+                <div class="metric-value" id="disk-value">0%</div>
+                <div class="metric-unit"><span id="disk-used">0</span> / <span id="disk-total">0</span> GB</div>
+                <div class="progress-bar">
+                    <div class="progress-fill" id="disk-bar" style="width: 0%"></div>
+                </div>
+                <div class="chart-container">
+                    <canvas id="disk-chart"></canvas>
+                </div>
+            </div>
+
+            <!-- Uptime -->
+            <div class="card">
+                <div class="card-header">
+                    <span class="card-title">Uptime</span>
+                    <div class="status-dot"></div>
+                </div>
+                <div class="metric-value" id="uptime-value">0d 0h</div>
+                <div class="metric-unit">load avg: <span id="load-avg">-</span></div>
+                <div class="chart-container">
+                    <canvas id="load-chart"></canvas>
+                </div>
+            </div>
+
+            <!-- Network (full width) -->
+            <div class="card full-width">
+                <div class="card-header">
+                    <span class="card-title">Network I/O</span>
+                    <div class="status-dot"></div>
+                </div>
+                <div style="display: flex; gap: 2rem; flex-wrap: wrap;">
+                    <div>
+                        <div class="metric-value" id="net-rx" style="font-size: 1.5rem;">0 KB/s</div>
+                        <div class="metric-unit">Download</div>
+                    </div>
+                    <div>
+                        <div class="metric-value" id="net-tx" style="font-size: 1.5rem;">0 KB/s</div>
+                        <div class="metric-unit">Upload</div>
+                    </div>
+                </div>
+                <div class="chart-container" style="height: 100px;">
+                    <canvas id="net-chart"></canvas>
+                </div>
+            </div>
+
+            <!-- Processes -->
+            <div class="card">
+                <div class="card-header">
+                    <span class="card-title">Processes</span>
+                </div>
+                <div class="metric-value" id="proc-count">0</div>
+                <div class="metric-unit">running processes</div>
+                <div class="chart-container">
+                    <canvas id="proc-chart"></canvas>
+                </div>
+            </div>
+
+            <!-- Temperature & Fan (if available) -->
+            <div class="card">
+                <div class="card-header">
+                    <span class="card-title">System Health</span>
+                </div>
+                <div class="metric-value" id="temp-value">--°C</div>
+                <div class="metric-unit">CPU temperature</div>
+                <div class="progress-bar">
+                    <div class="progress-fill" id="temp-bar" style="width: 0%; background: var(--success)"></div>
+                </div>
+            </div>
+        </div>
+
+        <footer>
+            MetricSurge — Autonomous monitoring dashboard • Data simulated for demo
+        </footer>
+    </div>
+
+    <script>
+        // ============================================================
+        // MetricSurge Dashboard — Live charts with Canvas API
+        // ============================================================
+
+        const HISTORY_LENGTH = 60; // seconds
+        const REFRESH_MS = 3000;
+
+        // History buffers
+        const history = {
+            cpu: [],
+            mem: [],
+            disk: [],
+            load: [],
+            netRx: [],
+            netTx: [],
+            procs: []
+        };
+
+        // Track previous network values for delta calculation
+        let prevNet = { rx: 0, tx: 0, ts: Date.now() };
+
+        // Initialize arrays
+        Object.values(history).forEach(arr => {
+            for (let i = 0; i < HISTORY_LENGTH; i++) arr.push(0);
+        });
+
+        // Simulated data generator (real implementation would use /proc, sysctl, or metrics API)
+        function generateMetrics() {
+            const now = Date.now();
+            const t = now / 1000;
+
+            // Smooth random walks for realistic-looking graphs
+            const baseCpu = 15 + Math.sin(t / 30) * 10 + Math.random() * 8;
+            const cpu = Math.min(100, Math.max(0, baseCpu + Math.random() * 5));
+
+            const baseMem = 45 + Math.sin(t / 45) * 12;
+            const mem = Math.min(100, Math.max(0, baseMem + Math.random() * 3));
+
+            const diskUsage = 62 + Math.sin(t / 180) * 2 + Math.random() * 0.5;
+
+            const load1 = (cpu / 100) * (4 + Math.random() * 2);
+            const load5 = (cpu / 100) * (3 + Math.random() * 1.5);
+            const load15 = (cpu / 100) * (2.5 + Math.random());
+
+            // Network: bytes/sec simulation
+            const rxRate = 150000 + Math.sin(t / 20) * 120000 + Math.random() * 50000;
+            const txRate = 45000 + Math.sin(t / 25) * 30000 + Math.random() * 20000;
+
+            // Process count
+            const procCount = 180 + Math.floor(Math.sin(t / 60) * 20) + Math.floor(Math.random() * 10);
+
+            // Temperature simulation
+            const temp = 45 + Math.sin(t / 50) * 10 + Math.random() * 3;
+
+            return {
+                cpu: cpu.toFixed(1),
+                mem: mem.toFixed(1),
+                disk: diskUsage.toFixed(1),
+                uptime: Math.floor(now / 1000),
+                load1: load1.toFixed(2),
+                load5: load5.toFixed(2),
+                load15: load15.toFixed(2),
+                rxBytes: rxRate,
+                txBytes: txRate,
+                processes: procCount,
+                temperature: temp.toFixed(1),
+                memTotalGB: 16,
+                memUsedGB: (16 * (mem / 100)).toFixed(1),
+                diskTotalGB: 512,
+                diskUsedGB: (512 * (diskUsage / 100)).toFixed(1),
+                cpuCores: 8
+            };
+        }
+
+        // Canvas drawing helpers
+        function drawLineChart(canvasId, data, color, fill, yMin = 0, yMax = 100) {
+            const canvas = document.getElementById(canvasId);
+            const ctx = canvas.getContext('2d');
+            const dpr = window.devicePixelRatio || 1;
+
+            canvas.width = canvas.clientWidth * dpr;
+            canvas.height = canvas.clientHeight * dpr;
+            ctx.scale(dpr, dpr);
+
+            const w = canvas.clientWidth;
+            const h = canvas.clientHeight;
+            ctx.clearRect(0, 0, w, h);
+
+            if (data.length < 2) return;
+
+            // Gradient fill
+            const grad = ctx.createLinearGradient(0, 0, 0, h);
+            grad.addColorStop(0, fill);
+            grad.addColorStop(1, 'rgba(0,0,0,0)');
+
+            ctx.beginPath();
+            const step = w / (data.length - 1);
+
+            data.forEach((val, i) => {
+                const x = i * step;
+                const y = h - ((val - yMin) / (yMax - yMin)) * h;
+                if (i === 0) ctx.moveTo(x, y);
+                else ctx.lineTo(x, y);
+            });
+
+            // Area fill
+            ctx.lineTo(w, h);
+            ctx.lineTo(0, h);
+            ctx.fillStyle = grad;
+            ctx.fill();
+
+            // Stroke
+            ctx.beginPath();
+            data.forEach((val, i) => {
+                const x = i * step;
+                const y = h - ((val - yMin) / (yMax - yMin)) * h;
+                if (i === 0) ctx.moveTo(x, y);
+                else ctx.lineTo(x, y);
+            });
+            ctx.strokeStyle = color;
+            ctx.lineWidth = 2;
+            ctx.lineJoin = 'round';
+            ctx.stroke();
+        }
+
+        function formatBytes(bps) {
+            if (bps < 1024) return bps.toFixed(0) + ' B/s';
+            if (bps < 1024 * 1024) return (bps / 1024).toFixed(0) + ' KB/s';
+            if (bps < 1024 * 1024 * 1024) return (bps / (1024 * 1024)).toFixed(1) + ' MB/s';
+            return (bps / (1024 * 1024 * 1024)).toFixed(2) + ' GB/s';
+        }
+
+        function formatUptime(seconds) {
+            const d = Math.floor(seconds / 86400);
+            const h = Math.floor((seconds % 86400) / 3600);
+            return `${d}d ${h}h`;
+        }
+
+        // Update DOM + push to history
+        function updateDashboard() {
+            const m = generateMetrics();
+
+            // CPU
+            document.getElementById('cpu-value').textContent = m.cpu + '%';
+            document.getElementById('cpu-cores').textContent = m.cpuCores;
+            document.getElementById('cpu-bar').style.width = m.cpu + '%';
+            history.cpu.shift(); history.cpu.push(parseFloat(m.cpu));
+            drawLineChart('cpu-chart', history.cpu, '#6366f1', 'rgba(99, 102, 241, 0.2)', 0, 100);
+
+            // Memory
+            document.getElementById('mem-value').textContent = m.memUsedGB + ' GB';
+            document.getElementById('mem-used').textContent = m.memUsedGB;
+            document.getElementById('mem-total').textContent = m.memTotalGB;
+            document.getElementById('mem-bar').style.width = m.mem + '%';
+            history.mem.shift(); history.mem.push(parseFloat(m.mem));
+            drawLineChart('mem-chart', history.mem, '#22d3ee', 'rgba(34, 211, 238, 0.2)', 0, 100);
+
+            // Disk
+            document.getElementById('disk-value').textContent = m.disk + '%';
+            document.getElementById('disk-used').textContent = m.diskUsedGB;
+            document.getElementById('disk-total').textContent = m.diskTotalGB;
+            document.getElementById('disk-bar').style.width = m.disk + '%';
+            history.disk.shift(); history.disk.push(parseFloat(m.disk));
+            drawLineChart('disk-chart', history.disk, '#f59e0b', 'rgba(245, 158, 11, 0.2)', 0, 100);
+
+            // Uptime & Load
+            document.getElementById('uptime-value').textContent = formatUptime(m.uptime);
+            document.getElementById('load-avg').textContent = `${m.load1} ${m.load5} ${m.load15}`;
+            history.load.shift(); history.load.push(parseFloat(m.load1));
+            drawLineChart('load-chart', history.load, '#22c55e', 'rgba(34, 197, 94, 0.2)', 0, 8);
+
+            // Network
+            const now = Date.now();
+            const dt = (now - prevNet.ts) / 1000;
+            const rxRate = prevNet.rx ? ((m.rxBytes - prevNet.rx) / dt) : 0;
+            const txRate = prevNet.tx ? ((m.txBytes - prevNet.tx) / dt) : 0;
+            prevNet = { rx: m.rxBytes, tx: m.txBytes, ts: now };
+
+            document.getElementById('net-rx').textContent = formatBytes(Math.max(0, rxRate));
+            document.getElementById('net-tx').textContent = formatBytes(Math.max(0, txRate));
+            history.netRx.shift(); history.netRx.push(rxRate / 1024 / 1024); // MB/s scale
+            history.netTx.shift(); history.netTx.push(txRate / 1024 / 1024);
+            drawLineChart('net-chart', history.netRx, '#6366f1', 'rgba(99, 102, 241, 0.2)', 0, 2);
+            // Overlay TX in same chart (second line)
+            const canvas = document.getElementById('net-chart');
+            const ctx = canvas.getContext('2d');
+            const dpr = window.devicePixelRatio || 1;
+            const w = canvas.clientWidth;
+            const h = canvas.clientHeight;
+            const step = w / (history.netRx.length - 1);
+            ctx.strokeStyle = '#22d3ee';
+            ctx.lineWidth = 2;
+            ctx.beginPath();
+            history.netTx.forEach((val, i) => {
+                const x = i * step;
+                const y = h - ((val - 0) / 2) * h;
+                if (i === 0) ctx.moveTo(x, y);
+                else ctx.lineTo(x, y);
+            });
+            ctx.stroke();
+
+            // Processes
+            document.getElementById('proc-count').textContent = m.processes;
+            history.procs.shift(); history.procs.push(m.processes);
+            drawLineChart('proc-chart', history.procs, '#787892', 'rgba(120, 120, 146, 0.2)', 100, 250);
+
+            // Temperature
+            const temp = parseFloat(m.temperature);
+            document.getElementById('temp-value').textContent = m.temperature + '°C';
+            const tempPct = Math.min(100, (temp / 90) * 100);
+            document.getElementById('temp-bar').style.width = tempPct + '%';
+            const tempBar = document.getElementById('temp-bar');
+            if (temp > 80) tempBar.style.background = 'var(--danger)';
+            else if (temp > 65) tempBar.style.background = 'var(--warning)';
+            else tempBar.style.background = 'var(--success)';
+        }
+
+        // Initialize and start loop
+        updateDashboard();
+        setInterval(updateDashboard, REFRESH_MS);
+
+        // Handle canvas resize
+        const canvases = document.querySelectorAll('canvas');
+        const resizeAll = () => canvases.forEach(c => { c.width = c.clientWidth * (window.devicePixelRatio||1); c.height = c.clientHeight * (window.devicePixelRatio||1); });
+        window.addEventListener('resize', resizeAll);
+        resizeAll();
+    </script>
+</body>
+</html>
